@@ -1,0 +1,45 @@
+name: Feather 2.9.1 (experimental)
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/unofficial-291.yml']
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: macos-latest
+    timeout-minutes: 60
+    steps:
+      - name: Checkout pinned experimental source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: 0b011dd49752fdce02f574324edb99b39255afd3
+          submodules: 'true'
+          persist-credentials: false
+      - name: Select Xcode
+        run: |
+          if [ -d /Applications/Xcode_26.3.0.app ]; then
+            sudo xcode-select -s /Applications/Xcode_26.3.0.app
+          elif [ -d /Applications/Xcode_26.3.app ]; then
+            sudo xcode-select -s /Applications/Xcode_26.3.app
+          fi
+          xcodebuild -version
+      - name: Compile IPA
+        run: |
+          make iphoneos
+          test "$(/usr/libexec/PlistBuddy -c 'Print CFBundleShortVersionString' _build/Payload/Feather.app/Info.plist)" = '2.9.1'
+          mv packages/Feather.ipa packages/Feather-2.9.1-unofficial.ipa
+          cd packages
+          shasum -a 256 Feather-2.9.1-unofficial.ipa > SHA256SUMS.txt
+      - name: Upload IPA
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: Feather-2.9.1-unofficial
+          path: |
+            packages/Feather-2.9.1-unofficial.ipa
+            packages/SHA256SUMS.txt
+          if-no-files-found: error
