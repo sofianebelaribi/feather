@@ -60,17 +60,20 @@ struct InstallPreviewView: View {
 			if _installationMethod == 0 {
 				if case .ready = newStatus {
 					if _serverMethod == 0 {
-						UIApplication.shared.open(URL(string: installer.iTunesLink)!)
+						UIApplication.shared.open(URL(string: installer.iTunesLink)!) { opened in
+							if !opened {
+								viewModel.status = .broken(NSError(domain: "Feather.Installation", code: 1, userInfo: [NSLocalizedDescriptionKey: "iOS refused the installation URL."]))
+							}
+						}
 					} else if _serverMethod == 1 {
 						_isWebviewPresenting = true
 					}
 				}
 				
-				if case .sendingPayload = newStatus, _serverMethod == 1 {
-					_isWebviewPresenting = false
-				}
-				
 				if case .installing = newStatus {
+					if _serverMethod == 1 {
+						_isWebviewPresenting = false
+					}
 					if progressTask == nil {
 						progressTask = startInstallProgressPolling(
 							bundleID: app.identifier!,
@@ -111,7 +114,12 @@ struct InstallPreviewView: View {
 	
 	@ViewBuilder
 	private func _status() -> some View {
-		Label(viewModel.statusLabel, systemImage: viewModel.statusImage)
+		VStack(alignment: .leading, spacing: 4) {
+			Label(viewModel.statusLabel, systemImage: viewModel.statusImage)
+			if case .broken(let error) = viewModel.status {
+				Text(error.localizedDescription).font(.caption).textSelection(.enabled)
+			}
+		}
 			.padding()
 			.labelStyle(.titleAndIcon)
 			.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading)
@@ -136,6 +144,10 @@ struct InstallPreviewView: View {
 	}
 	
 	private func _install() {
+		if !isSharing, _installationMethod == 0, let error = installer.startupError {
+			viewModel.status = .broken(error)
+			return
+		}
 		guard isSharing || app.identifier != Bundle.main.bundleIdentifier! || _installationMethod == 1 else {
 			UIAlertController.showAlertWithOk(
 				title: .localized("Install"),

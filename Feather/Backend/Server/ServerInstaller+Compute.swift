@@ -39,11 +39,16 @@ extension ServerInstaller {
 	}
 	
 	var externalServerLink: String {
-		let baseUrl = "https://api.palera.in/genPlist?bundleid=\(app.identifier!)&name=\(app.name!)&version=\(app.version!)&fetchurl=\(self.payloadEndpoint.absoluteString)"
-		let encodedBaseUrl = baseUrl.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed)!
-		let finalEncodedUrl = encodedBaseUrl.addingPercentEncoding(withAllowedCharacters: .alphanumerics)!
-		
-		return finalEncodedUrl
+		var components = URLComponents(string: "https://api.palera.in/genPlist")!
+		components.queryItems = [
+			URLQueryItem(name: "bundleid", value: app.identifier),
+			URLQueryItem(name: "name", value: app.name),
+			URLQueryItem(name: "version", value: app.version),
+			URLQueryItem(name: "fetchurl", value: payloadEndpoint.absoluteString)
+		]
+		// Encode literal plus signs as well: some servers decode query values as form data.
+		components.percentEncodedQuery = components.percentEncodedQuery?.replacingOccurrences(of: "+", with: "%2B")
+		return components.url!.absoluteString
 	}
 
 	var iTunesLink: String {
@@ -55,12 +60,13 @@ extension ServerInstaller {
 	}
 	
 	private func _iTunesLink(with url: String) -> String {
-		return "itms-services://?action=download-manifest&url=\(url)"
+		let encoded = url.addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? url
+		return "itms-services://?action=download-manifest&url=\(encoded)"
 	}
 
 	var displayImageSmallEndpoint: URL {
 		var comps = URLComponents()
-		comps.scheme = "https"
+		comps.scheme = self.getServerMethod() == 1 ? "http" : "https"
 		comps.host = sni()
 		comps.path = "/app57x57.png"
 		comps.port = port
@@ -69,7 +75,7 @@ extension ServerInstaller {
 
 	var displayImageLargeEndpoint: URL {
 		var comps = URLComponents()
-		comps.scheme = "https"
+		comps.scheme = self.getServerMethod() == 1 ? "http" : "https"
 		comps.host = sni()
 		comps.path = "/app512x512.png"
 		comps.port = port

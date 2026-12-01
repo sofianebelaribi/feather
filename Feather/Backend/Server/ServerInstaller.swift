@@ -19,6 +19,8 @@ class ServerInstaller: Identifiable, ObservableObject {
 	let id = UUID()
 	let port = Int.random(in: 4000...8000)
 	private var _needsShutdown = false
+	private(set) var startupError: Error?
+	let installationHostname: String
 	
 	var packageUrl: URL?
 	var app: AppInfoPresentable
@@ -28,10 +30,21 @@ class ServerInstaller: Identifiable, ObservableObject {
 	init(app: AppInfoPresentable, viewModel: InstallerStatusViewModel) throws {
 		self.app = app
 		self.viewModel = viewModel
-		try _setup()
-		try _configureRoutes()
-		try _server?.server.start()
-		_needsShutdown = true
+		let defaults = UserDefaults.standard
+		let semiLocal = defaults.integer(forKey: "Feather.serverMethod") == 1
+		self.installationHostname = semiLocal
+			? (defaults.bool(forKey: "Feather.ipFix") ? "127.0.0.1" : Self.getLocalAddress() ?? "127.0.0.1")
+			: Self.serverHostname
+		do {
+			try _setup()
+			try _configureRoutes()
+			try _server?.server.start()
+			_needsShutdown = true
+		} catch {
+			startupError = error
+			_server?.shutdown()
+			_server = nil
+		}
 	}
 	
 	deinit {
@@ -39,7 +52,7 @@ class ServerInstaller: Identifiable, ObservableObject {
 	}
 	
 	private func _setup() throws {
-		self._server = try? setupApp(port: port)
+		self._server = try setupApp(port: port)
 	}
 		
 	private func _configureRoutes() throws {

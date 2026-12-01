@@ -44,15 +44,7 @@ extension ServerInstaller {
 	
 	// MARK: Files/IP
 	func sni() -> String {
-		let localhost = "127.0.0.1"
-		
-		if getServerMethod() == 1 {
-			return !self.getIPFix()
-				? (Self.getLocalAddress() ?? localhost)
-				: localhost
-		} else {
-			return Self.serverHostname
-		}
+		installationHostname
 	}
 	
 	func tls() throws -> TLSConfiguration? {		
@@ -78,12 +70,16 @@ extension ServerInstaller {
 			var ptr = ifaddr
 			while ptr != nil {
 				let interface = ptr!.pointee
-				let addrFamily = interface.ifa_addr.pointee.sa_family
+				guard let interfaceAddress = interface.ifa_addr else {
+					ptr = interface.ifa_next
+					continue
+				}
+				let addrFamily = interfaceAddress.pointee.sa_family
 				
 				if addrFamily == UInt8(AF_INET) {
 					
 					let name = String(cString: interface.ifa_name)
-					if name == "en0" || name == "pdp_ip0" {
+					if name == "en0" {
 						
 						var hostname = [CChar](repeating: 0, count: Int(NI_MAXHOST))
 						if getnameinfo(interface.ifa_addr, socklen_t(interface.ifa_addr.pointee.sa_len),
